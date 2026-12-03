@@ -70,6 +70,10 @@ class Verification(BaseModel):
     agreement: Literal["all", "single"] | None = Field(
         None, description="all = всички отговорили модели са съгласни, single = отговорил е само един"
     )
+    escalation_model: str | None = Field(
+        None,
+        description="По-силен Gemini модел, който е отговорил след неуспех на основните (напр. gemini-4-hydrogen)",
+    )
     error: str | None = None
 
 
@@ -87,3 +91,5 @@ class HealthResponse(BaseModel):
     landmarks_known: int
     gemini_enabled: bool
     gemini_models: list[str]
+    gemini_escalation_free: str | None = None
+    gemini_escalation_paid: str | None = None

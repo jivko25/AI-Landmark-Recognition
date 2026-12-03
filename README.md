@@ -7,7 +7,11 @@ REST API, което по снимка разпознава **европейск
               │
               ├─ сигурен ─────────────────────────────┐
               │                                        ▼
-              └─ несигурен ─► Gemini (безплатен) ─► Wikipedia ─► отговор
+              └─ несигурен ─► Gemini Flash-Lite (безплатен)
+                                    │
+                    спор/неуспех ──► gemini-4-hydrogen (безплатен, ≈ AI Mode)
+                                    │
+                    пак не стига ──► платен модел (по желание) ─► Wikipedia ─► отговор
 ```
 
 | Част | Какво прави | Цена |
@@ -138,7 +142,10 @@ curl -F "file=@snimka.jpg" -F "top=5" -F "verify=always" -F "lang=en" http://loc
 |---|---|---|
 | `GEMINI_API_KEY` | — | Ключ от [Google AI Studio](https://aistudio.google.com/apikey). Без него Gemini е изключен. |
 | `GEMINI_MODELS` | `gemini-3.5-flash-lite,gemini-3.1-flash-lite` | Модели, които се питат едновременно. **Платени модели се игнорират.** |
+| `GEMINI_ESCALATION_FREE` | `gemini-4-hydrogen` | При спор/грешка от Flash-Lite: по-силен **безплатен** модел (както по подразбиране в Google AI Mode). Празно = изключено. |
+| `GEMINI_ESCALATION_PAID` | — | По желание: `gemini-4-neon` или `gemini-4-carbon` (изисква billing). |
 | `GEMINI_TIMEOUT_S` | `20` | Таймаут за едно повикване към модел (при 503/504 има още един опит) |
+| `GEMINI_ESCALATION_TIMEOUT_S` | `45` | Таймаут за escalation стъпките |
 | `VERIFY_MIN_SCORE` | `0.85` | Под тази оценка резултатът е несигурен |
 | `VERIFY_MIN_MARGIN` | `0.05` | Ако първите два кандидата са по-близо от това... |
 | `VERIFY_SURE_SCORE` | `0.95` | ...и оценката е под това, резултатът е несигурен |

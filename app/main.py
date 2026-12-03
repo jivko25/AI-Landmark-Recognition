@@ -24,10 +24,17 @@ from app.wiki import WikipediaClient
 
 def build_services():
     if config.REJECTED_GEMINI_MODELS:
-        config.log.warning("Ignoring non-free Gemini models: %s", ", ".join(config.REJECTED_GEMINI_MODELS))
+        config.log.warning("Ignoring unsupported Gemini models: %s", ", ".join(config.REJECTED_GEMINI_MODELS))
     verifier = None
     if config.GEMINI_API_KEY and config.GEMINI_MODELS:
-        verifier = GeminiVerifier(config.GEMINI_API_KEY, config.GEMINI_MODELS, config.GEMINI_TIMEOUT_S)
+        verifier = GeminiVerifier(
+            config.GEMINI_API_KEY,
+            config.GEMINI_MODELS,
+            config.GEMINI_TIMEOUT_S,
+            escalation_free=config.GEMINI_ESCALATION_FREE,
+            escalation_paid=config.GEMINI_ESCALATION_PAID,
+            escalation_timeout_s=config.GEMINI_ESCALATION_TIMEOUT_S,
+        )
     return Services(
         recognizer=LandmarkRecognizer(config.MODEL_PATH),
         verifier=verifier,
@@ -103,6 +110,8 @@ def health(request: Request):
         landmarks_known=services.recognizer.landmarks_known,
         gemini_enabled=services.verifier is not None,
         gemini_models=services.verifier.models if services.verifier else [],
+        gemini_escalation_free=services.verifier.escalation_free if services.verifier else None,
+        gemini_escalation_paid=services.verifier.escalation_paid if services.verifier else None,
     )
 
 

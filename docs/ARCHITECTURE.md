@@ -12,8 +12,16 @@ flowchart TD
     E -- потвърждават --> F
     E -- поправят --> G[крайният отговор е на Gemini]
     E -- няма забележителност --> H[name = null, без информация]
-    E -- не са съгласни / не са сигурни --> K[локалният отговор, confident = false, без информация]
-    E -- лимит / претоварване / таймаут --> L[локалният отговор, confident = false]
+    E -- не са съгласни / не са сигурни --> M{GEMINI_ESCALATION_FREE?}
+    E -- лимит / претоварване / таймаут --> M
+    M -- да --> N[gemini-4-hydrogen, последователно]
+    N -- успех --> G
+    N -- неуспех --> O{GEMINI_ESCALATION_PAID?}
+    O -- да --> P[платен Gemini 4]
+    P -- успех --> G
+    P -- неуспех --> K
+    M -- не --> K[локалният отговор, confident = false, без информация]
+    E -- лимит без escalation --> L[локалният отговор, confident = false]
     F --> I[wiki.py: информация от Wikipedia]
     G --> I
     L --> I
@@ -88,6 +96,15 @@ flowchart TD
 Всички отговори, включително неприетите, са в `verification.answers`.
 
 Ако е отговорил само един модел (другият е претоварен), отговорът му се приема, но поправка от него е с `confident: false`. Това не е теоретичен случай: при тест на Стара Загора `gemini-3.5-flash-lite` беше претоварен, а `gemini-3.1-flash-lite` сам каза Пантеона в Русе. Потвърждение от един модел (`confirmed`) остава `confident: true`, защото тогава локалният модел и Gemini са два независими източника, които са съгласни. По-силните безплатни модели (`gemini-3.6-flash`, `gemini-3.8-flash`) разпознаха Стара Загора правилно в теста, но отговориха за до 210 секунди и имат само около 20 заявки на ден, затова не са по подразбиране.
+
+### Escalation (Hydrogen / платен)
+
+Ако след Flash-Lite остават статуси `disputed`, `error`, или `corrected`/`no_landmark` с `confident: false`, се вика **един** по-силен модел (не паралелно), за да не се харчи лимит без нужда:
+
+1. **`GEMINI_ESCALATION_FREE`** (по подразбиране `gemini-4-hydrogen`) — безплатен в API, същият клас модел като по подразбиране в [Google AI Mode](https://support.google.com/websearch/answer/16011537). Един отговор с `confidence: high` или `medium` се приема като достатъчно сигурен (`confident: true` при поправка).
+2. **`GEMINI_ESCALATION_PAID`** (по желание `gemini-4-neon` или `gemini-4-carbon`) — само ако Hydrogen също не стига и проектът има billing. Платените модели **не** могат да се сложат в `GEMINI_MODELS`.
+
+Успешният escalation модел се вижда в `verification.escalation_model`; отговорът му е в `verification.answers` заедно с Flash-Lite.
 
 ### Грешки
 

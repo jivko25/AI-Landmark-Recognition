@@ -52,6 +52,23 @@ def test_models_agree_by_wikipedia_title(make_client, image_bytes):
     assert body["verification"]["status"] == "corrected"
 
 
+def test_escalation_resolves_disputed(make_client, image_bytes, monkeypatch):
+    monkeypatch.setattr(config, "GEMINI_ESCALATION_FREE", "gemini-4-hydrogen")
+    wiki = FakeWiki()
+    verifier = FakeVerifier(
+        gemini("Palazzo Poli"),
+        gemini("Pantheon of National Revival Heroes", model=LITE),
+        escalations=[gemini("Trevi Fountain", "Trevi Fountain", model="gemini-4-hydrogen")],
+    )
+    verifier.escalation_free = "gemini-4-hydrogen"
+    body = post_file(make_client(FakeRecognizer(UNSURE), verifier, wiki), image_bytes).json()
+    assert verifier.escalation_calls == 1
+    assert body["verification"]["escalation_model"] == "gemini-4-hydrogen"
+    assert body["landmark"] == {"name": "Trevi Fountain", "score": 0.8228, "source": "gemini", "confident": True}
+    assert body["verification"]["status"] == "corrected"
+    assert wiki.calls == [("Trevi Fountain", "Trevi Fountain", "bg")]
+
+
 def test_models_disagree_is_disputed(make_client, image_bytes):
     # Real case: Defenders of Stara Zagora memorial; one model said The Brooding Soldier, the other Pantheon in Ruse.
     wiki = FakeWiki()

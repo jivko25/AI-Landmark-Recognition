@@ -1,4 +1,4 @@
-"""Second opinion from Gemini (free tier only) when the local model is unsure."""
+"""Second opinion from Gemini when the local model is unsure (Flash-Lite first, then optional escalation)."""
 
 import io
 import time
@@ -42,11 +42,14 @@ def verification_reasons(candidates):
 
 
 class GeminiVerifier:
-    def __init__(self, api_key, models, timeout_s):
+    def __init__(self, api_key, models, timeout_s, escalation_free=None, escalation_paid=None, escalation_timeout_s=None):
         if not models:
             raise ValueError("No free Gemini models configured")
         self.models = list(models)
         self.timeout_s = timeout_s
+        self.escalation_free = escalation_free
+        self.escalation_paid = escalation_paid
+        self.escalation_timeout_s = escalation_timeout_s or timeout_s
         self.client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=int(timeout_s * 1000)))
 
     def _ask(self, model, contents, cfg):
@@ -62,21 +65,23 @@ class GeminiVerifier:
             verdict = GeminiVerdict.model_validate_json(response.text)
             return GeminiResult(model=model, **verdict.model_dump())
 
+    def _contents(self, img, candidates):
+        small = img.copy()
+        small.thumbnail((1024, 1024))
+        buf = io.BytesIO()
+        small.save(buf, format="JPEG", quality=90)
+        return [
+            PROMPT.format(candidates="\n".join(f"- {c.name} ({c.score:.2f})" for c in candidates)),
+            types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg"),
+        ]
+
     def verify(self, img, candidates):
         """Ask all models at the same time and return (answers, errors).
 
         Asking in parallel keeps latency at the slowest model instead of the sum, and two answers
         let the caller catch a model that confidently names the wrong landmark.
         """
-        small = img.copy()
-        small.thumbnail((1024, 1024))
-        buf = io.BytesIO()
-        small.save(buf, format="JPEG", quality=90)
-
-        contents = [
-            PROMPT.format(candidates="\n".join(f"- {c.name} ({c.score:.2f})" for c in candidates)),
-            types.Part.from_bytes(data=buf.getvalue(), mime_type="image/jpeg"),
-        ]
+        contents = self._contents(img, candidates)
         cfg = types.GenerateContentConfig(
             temperature=0,
             response_mime_type="application/json",
@@ -97,3 +102,21 @@ class GeminiVerifier:
         finally:
             pool.shutdown(wait=False, cancel_futures=True)
         return [answers[m] for m in self.models if m in answers], failures
+
+    def verify_single(self, img, candidates, model, timeout_s=None):
+        """One stronger model when Flash-Lite could not produce a trustworthy answer."""
+        contents = self._contents(img, candidates)
+        cfg = types.GenerateContentConfig(
+            temperature=0,
+            response_mime_type="application/json",
+            response_schema=GeminiVerdict,
+        )
+        deadline = timeout_s or self.escalation_timeout_s
+        pool = ThreadPoolExecutor(max_workers=1)
+        future = pool.submit(self._ask, model, contents, cfg)
+        try:
+            return [future.result(timeout=deadline)], []
+        except Exception as e:
+            return [], [e]
+        finally:
+            pool.shutdown(wait=False, cancel_futures=True)

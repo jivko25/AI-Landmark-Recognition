@@ -24,15 +24,28 @@ class FakeRecognizer:
 
 class FakeVerifier:
     models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+    escalation_free = None
+    escalation_paid = None
 
-    def __init__(self, *answers, failures=()):
+    def __init__(self, *answers, failures=(), escalations=()):
         self.answers = list(answers)
         self.failures = list(failures)
+        self.escalations = list(escalations)
         self.calls = 0
+        self.escalation_calls = 0
 
     def verify(self, img, candidates):
         self.calls += 1
         return self.answers, self.failures
+
+    def verify_single(self, img, candidates, model):
+        self.escalation_calls += 1
+        if self.escalations:
+            step = self.escalations.pop(0)
+            if isinstance(step, tuple):
+                return step
+            return [step], []
+        return [], []
 
 
 class FakeWiki:
@@ -57,6 +70,13 @@ def gemini(landmark, wikipedia_title=None, matches=True, confidence="high", mode
         confidence=confidence,
         reason="тест",
     )
+
+
+@pytest.fixture(autouse=True)
+def no_gemini_escalation(monkeypatch):
+    """Keep existing tests on the Flash-Lite-only path unless a test overrides escalation."""
+    monkeypatch.setattr(config, "GEMINI_ESCALATION_FREE", None)
+    monkeypatch.setattr(config, "GEMINI_ESCALATION_PAID", None)
 
 
 @pytest.fixture(scope="session")

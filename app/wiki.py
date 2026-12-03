@@ -130,6 +130,9 @@ class WikipediaClient:
                     info.summary = local["extract"]
                     info.language = lang
                     info.url = local.get("fullurl")
+                    thumb = (local.get("thumbnail") or {}).get("source")
+                    if thumb:
+                        info.image = thumb
             return info
         except (requests.RequestException, ValueError, KeyError) as e:
             return LandmarkInfo(found=False, message=f"{NO_INFO} (Wikipedia не отговори: {type(e).__name__})")

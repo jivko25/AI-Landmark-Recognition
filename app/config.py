@@ -28,13 +28,38 @@ FREE_GEMINI_MODELS = frozenset(
     }
 )
 
+# Stronger free-tier models used only when the parallel Flash-Lite check is not good enough.
+# gemini-4-hydrogen is the default in Google Search AI Mode (Nov 2026).
+ESCALATION_FREE_MODELS = frozenset({"gemini-4-hydrogen"})
+
+# Optional paid step (billing must be on). Closest API equivalents to AI Mode Pro/Ultra picks.
+PAID_GEMINI_MODELS = frozenset(
+    {
+        "gemini-4-carbon",
+        "gemini-4-neon",
+        "gemini-4-argon",  # deprecated; API routes to Carbon
+    }
+)
+
 MODEL_PATH = Path(os.getenv("LANDMARK_MODEL_PATH", ROOT / "models" / "landmarks_classifier_europe_v1.tflite"))
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY") or None
 _requested_models = _list("GEMINI_MODELS", "gemini-3.5-flash-lite,gemini-3.1-flash-lite")
 GEMINI_MODELS = [m for m in _requested_models if m in FREE_GEMINI_MODELS]
 REJECTED_GEMINI_MODELS = [m for m in _requested_models if m not in FREE_GEMINI_MODELS]
+
+_escalation_free = os.getenv("GEMINI_ESCALATION_FREE", "gemini-4-hydrogen").strip()
+GEMINI_ESCALATION_FREE = _escalation_free if _escalation_free and _escalation_free in ESCALATION_FREE_MODELS else None
+if _escalation_free and _escalation_free not in ESCALATION_FREE_MODELS:
+    REJECTED_GEMINI_MODELS.append(_escalation_free)
+
+_escalation_paid = os.getenv("GEMINI_ESCALATION_PAID", "").strip()
+GEMINI_ESCALATION_PAID = _escalation_paid if _escalation_paid in PAID_GEMINI_MODELS else None
+if _escalation_paid and _escalation_paid not in PAID_GEMINI_MODELS:
+    REJECTED_GEMINI_MODELS.append(_escalation_paid)
+
 GEMINI_TIMEOUT_S = float(os.getenv("GEMINI_TIMEOUT_S", "20"))
+GEMINI_ESCALATION_TIMEOUT_S = float(os.getenv("GEMINI_ESCALATION_TIMEOUT_S", "45"))
 
 VERIFY_MIN_SCORE = float(os.getenv("VERIFY_MIN_SCORE", "0.85"))
 VERIFY_MIN_MARGIN = float(os.getenv("VERIFY_MIN_MARGIN", "0.05"))
